@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BC Timer</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="timer.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BC Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:Archivo;font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(archivo.woff2) format("woff2-variations"),url(archivo.woff2) format("woff2")}</style>
+<style>
+/* Built by BC round timer: same Blackout Red look as the app. Prepare = white, Round = black, Rest = red. */
+:root{
+  --bg:#000; --surface:#111; --raised:#1a1a1a; --line:#242424; --ink:#f5f5f5; --muted:#9e9e9e; --faint:#666;
+  --accent:#ff4d2e; --prep:#3a3a3a;
+  --font:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);height:100%}
+body{color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+button{font-family:var(--font);cursor:pointer;color:inherit}
+.num{font-variant-numeric:tabular-nums;font-stretch:125%;font-weight:800}
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:14px;
+  padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px))}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:flex-end;gap:10px;border:0;background:none;padding:0;text-align:left}
+.bars{display:flex;align-items:flex-end;gap:3px;height:28px}
+.bars i{display:block;width:7px;border-radius:2px}
+.bars i:nth-child(1){height:11px;background:#3a3a3a}.bars i:nth-child(2){height:19px;background:#f5f5f5}.bars i:nth-child(3){height:28px;background:var(--accent)}
+.bword{display:flex;flex-direction:column;gap:3px;color:#f5f5f5}
+.bword span{font-size:.58rem;font-weight:700;font-stretch:125%;letter-spacing:.3em;line-height:1}
+.bword b{font-size:1.4rem;font-weight:900;font-stretch:125%;letter-spacing:-.01em;line-height:.8}
+.tag{font-size:.72rem;font-weight:700;font-stretch:125%;letter-spacing:.2em;color:var(--muted)}
+
+/* rounds card */
+.rounds{background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:18px 16px 26px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.rounds .lab{color:var(--accent);font-size:2.1rem;font-weight:800;font-stretch:125%;letter-spacing:.02em}
+.rrow{width:100%;display:grid;grid-template-columns:72px 1fr 72px;align-items:center}
+.rnum{text-align:center;font-size:6.2rem;line-height:1;font-weight:900;font-stretch:125%;font-variant-numeric:tabular-nums}
+.circ{width:72px;height:72px;border-radius:50%;border:1.5px solid #333;background:none;font-size:2.4rem;font-weight:300;line-height:1;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.circ:active{background:var(--raised)}
+
+/* time rows */
+.rows{display:flex;flex-direction:column}
+.trow{display:flex;align-items:center;justify-content:space-between;padding:12px 4px;border-bottom:1px solid var(--line);border-width:0 0 1px;background:none;width:100%;text-align:left}
+.trow:first-child{border-top:1px solid var(--line)}
+.trow .name{font-size:1.7rem;color:#bdbdbd;font-weight:500;letter-spacing:.01em}
+.tbox{min-width:148px;padding:10px 14px;border-radius:14px;text-align:center;font-size:2.2rem;line-height:1}
+.tbox.prep{background:var(--ink);color:#000}
+.tbox.round{background:#000;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.tbox.rest{background:var(--accent);color:#000}
+
+/* preset bar */
+.preset{border:0;background:var(--surface);border-radius:20px;padding:22px 16px;color:var(--accent);font-size:1.4rem;font-weight:600;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preset:active{background:var(--raised)}
+
+/* bottom bar */
+.bottom{margin-top:auto;display:grid;grid-template-columns:120px 1fr 52px;align-items:center;gap:8px;padding-top:6px}
+.start{height:96px;border:0;border-radius:20px;background:var(--accent);color:#000;font-size:1.6rem;font-weight:900;font-stretch:125%;font-style:italic;letter-spacing:.01em}
+.start:active{filter:brightness(.9)}
+.total{text-align:center}
+.total .num{font-size:2.3rem;color:#d0d0d0;font-weight:700;line-height:1}
+.total small{display:block;font-size:.95rem;color:var(--faint);letter-spacing:.06em;margin-top:4px}
+.more{width:52px;height:64px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.more i{width:7px;height:7px;border-radius:50%;background:#9e9e9e}
+
+/* bottom sheets */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;background:#141414;border-radius:24px 24px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;flex-direction:column;gap:14px;max-height:85vh;overflow:auto}
+.sheet h3{margin:0;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-stretch:125%}
+.pick{display:flex;gap:10px;align-items:center;justify-content:center}
+.pick label{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.75rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.pick select{appearance:none;-webkit-appearance:none;background:var(--raised);border:0;border-radius:14px;color:var(--ink);font:800 2.4rem var(--font);font-stretch:125%;font-variant-numeric:tabular-nums;padding:12px 18px;text-align:center;text-align-last:center;min-width:120px}
+.pick .colon{font-size:2.4rem;font-weight:800;padding-top:18px}
+.btn{border:0;background:var(--raised);color:var(--ink);border-radius:999px;padding:12px 18px;font:700 1rem var(--font);min-height:48px}
+.btn.main{background:var(--accent);color:#000}
+.btnrow{display:flex;gap:10px}.btnrow .btn{flex:1}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:1rem}
+.opt select{background:var(--raised);color:var(--ink);border:0;border-radius:10px;padding:8px 10px;font:600 .95rem var(--font)}
+.sw{position:relative;width:52px;height:32px;border-radius:999px;border:0;background:#333;flex:none;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--accent)}.sw[aria-checked="true"]::after{transform:translateX(20px)}
+.plist{display:flex;flex-direction:column;gap:8px}
+.pitem{display:flex;align-items:center;gap:8px;background:var(--raised);border-radius:14px;padding:4px 4px 4px 14px}
+.pitem .go{flex:1;border:0;background:none;text-align:left;padding:10px 0;display:flex;flex-direction:column;gap:2px}
+.pitem .go b{font-size:1rem}.pitem .go span{font-size:.8rem;color:var(--muted)}
+.pitem .x{border:0;background:none;color:var(--muted);font-size:1.3rem;width:44px;height:44px}
+.pitem.on{outline:2px solid var(--accent)}
+.empty{color:var(--muted);font-size:.9rem;text-align:center;padding:8px}
+input.name{background:var(--raised);border:0;border-radius:14px;color:var(--ink);font:600 1rem var(--font);padding:14px;width:100%;user-select:text;-webkit-user-select:text}
+.note{font-size:.8rem;color:var(--faint);line-height:1.4}
+
+/* running screen */
+.run{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top,0px) + 22px) 18px calc(env(safe-area-inset-bottom,0px) + 22px);transition:background .25s,color .25s}
+.run.prepare{background:var(--ink);color:#000}
+.run.round{background:#000;color:var(--ink)}
+.run.rest{background:var(--accent);color:#000}
+.run.done{background:#000;color:var(--ink)}
+.run .phase{font-size:2.4rem;font-weight:900;font-stretch:125%;letter-spacing:.04em;text-transform:uppercase;text-align:center;line-height:1}
+.run .rcount{font-size:1.3rem;font-weight:700;font-stretch:125%;letter-spacing:.08em;margin-top:10px;text-align:center;opacity:.75}
+.run .clock{font-size:min(25vw,40vh);line-height:.9;font-weight:900;font-stretch:125%;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.run.paused .clock{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
+.run .head,.run .foot{width:100%;display:flex;flex-direction:column;align-items:center}
+.run .left{font-size:1rem;font-weight:700;opacity:.7;text-align:center;margin-bottom:14px;font-variant-numeric:tabular-nums}
+.run .ctrl{display:flex;gap:12px;width:100%;max-width:520px}
+.run .ctrl button{min-width:0}
+.run .ctrl button{flex:1;height:76px;border-radius:20px;border:0;font-size:1.3rem;font-weight:900;font-stretch:125%;letter-spacing:.04em;text-transform:uppercase}
+.run .ctrl .a{background:#000;color:#fff}
+.run .ctrl .b{background:rgba(0,0,0,.14);color:inherit}
+.run.done .ctrl .b,.run.round .ctrl .b{background:rgba(255,255,255,.14)}
+.run.round .ctrl .a{background:var(--ink);color:#000}
+.run.done .ctrl .a{background:var(--accent);color:#000}
+@media (orientation:landscape) and (max-height:560px){
+  .run{flex-direction:row;flex-wrap:wrap;align-content:center;justify-content:center;gap:4px 24px}
+  .run .head{flex-direction:row;gap:18px;align-items:baseline;justify-content:center}
+  .run .rcount{margin:0}
+  .run .phase{font-size:1.8rem}
+  .run .clock{font-size:min(22vw,58vh);width:100%;text-align:center}
+  .run .foot{flex-direction:row;justify-content:center;gap:18px}
+  .run .left{margin:0}
+  .run .ctrl{max-width:420px}.run .ctrl button{height:56px}
+}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app" id="setup">
+  <div class="top">
+    <button class="brand" id="home" aria-label="Back to Built by BC"><span class="bars"><i></i><i></i><i></i></span><span class="bword"><span>BUILT BY</span><b>BC</b></span></button>
+    <span class="tag">ROUND TIMER</span>
+  </div>
+
+  <div class="rounds">
+    <div class="lab">ROUNDS</div>
+    <div class="rrow">
+      <button class="circ" id="rminus" aria-label="One less round">−</button>
+      <div class="rnum" id="rnum">03</div>
+      <button class="circ" id="rplus" aria-label="One more round">+</button>
+    </div>
+  </div>
+
+  <div class="rows">
+    <button class="trow" data-k="prepare"><span class="name">PREPARE</span><span class="tbox prep num" id="t-prepare">00:10</span></button>
+    <button class="trow" data-k="round"><span class="name">ROUND</span><span class="tbox round num" id="t-round">03:00</span></button>
+    <button class="trow" data-k="rest"><span class="name">REST</span><span class="tbox rest num" id="t-rest">01:00</span></button>
+  </div>
+
+  <button class="preset" id="preset">PRESETS</button>
+
+  <div class="bottom">
+    <button class="start" id="start">START</button>
+    <div class="total"><div class="num" id="total">00:00</div><small>TOTAL</small></div>
+    <button class="more" id="more" aria-label="Settings"><i></i><i></i><i></i></button>
+  </div>
+</div>
+
+<div class="run" id="run" hidden>
+  <div class="head"><div class="phase" id="rphase">ROUND</div><div class="rcount" id="rcount"></div></div>
+  <div class="clock" id="rclock">00:00</div>
+  <div class="foot">
+    <div class="left" id="rleft"></div>
+    <div class="ctrl"><button class="b" id="rstop">Reset</button><button class="a" id="rpause">Pause</button></div>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet"></div></div>
+
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'bbc.timer';
+const DEF = {rounds: 3, prepare: 10, round: 180, rest: 60, sound: 'bell', beeps: true, skipLastRest: true, presets: [], current: ''};
+let S = Object.assign({}, DEF);
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') S = Object.assign({}, DEF, s); } catch (e) {}
+if (!Array.isArray(S.presets)) S.presets = [];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+const pad = n => String(n).padStart(2, '0');
+const mmss = s => { s = Math.max(0, Math.round(s)); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const restCount = c => c.rest > 0 ? (c.skipLastRest ? c.rounds - 1 : c.rounds) : 0;
+const totalOf = c => c.prepare + c.rounds * c.round + restCount(c) * c.rest;
+const same = p => p.rounds === S.rounds && p.prepare === S.prepare && p.round === S.round && p.rest === S.rest;
+
+/* ---------- setup screen ---------- */
+function render(){
+  $('rnum').textContent = pad(S.rounds);
+  $('t-prepare').textContent = mmss(S.prepare);
+  $('t-round').textContent = mmss(S.round);
+  $('t-rest').textContent = mmss(S.rest);
+  $('total').textContent = mmss(totalOf(S));
+  const p = S.presets.find(x => x.name === S.current && same(x));
+  $('preset').textContent = p ? p.name : 'PRESETS';
+}
+function changed(){ save(); render(); }
+
+$('rminus').onclick = () => { if (S.rounds > 1) { S.rounds--; changed(); } };
+$('rplus').onclick = () => { if (S.rounds < 99) { S.rounds++; changed(); } };
+document.querySelectorAll('.trow').forEach(b => b.onclick = () => openPicker(b.dataset.k));
+$('home').onclick = () => {
+  try { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { history.back(); return; } } catch (e) {}
+  location.href = './';
+};
+
+/* ---------- sheets ---------- */
+const scrim = $('scrim'), sheet = $('sheet');
+function openSheet(html){ sheet.innerHTML = html; scrim.hidden = false; }
+function closeSheet(){ scrim.hidden = true; sheet.innerHTML = ''; }
+scrim.addEventListener('click', e => { if (e.target === scrim) closeSheet(); });
+
+const LABELS = {prepare: 'Prepare', round: 'Round', rest: 'Rest'};
+function openPicker(k){
+  const v = S[k], opts = (max, cur) => Array.from({length: max + 1}, (_, i) => `<option value="${i}"${i === cur ? ' selected' : ''}>${pad(i)}</option>`).join('');
+  openSheet(`<h3>${LABELS[k]} time</h3>
+    <div class="pick"><label>Min<select id="pm">${opts(59, Math.floor(v / 60))}</select></label><span class="colon">:</span><label>Sec<select id="ps">${opts(59, v % 60)}</select></label></div>
+    <div class="btnrow"><button class="btn" id="pc">Cancel</button><button class="btn main" id="pd">Done</button></div>`);
+  $('pc').onclick = closeSheet;
+  $('pd').onclick = () => {
+    let t = (+$('pm').value) * 60 + (+$('ps').value);
+    if (k === 'round' && t < 1) t = 1;   // a round can't be zero
+    S[k] = t; closeSheet(); changed();
+  };
+}
+
+function openPresets(){
+  const list = S.presets.map((p, i) => `<div class="pitem${p.name === S.current && same(p) ? ' on' : ''}"><button class="go" data-i="${i}"><b>${esc(p.name)}</b><span>${p.rounds} rounds · ${mmss(p.round)} round · ${mmss(p.rest)} rest · ${mmss(p.prepare)} prep</span></button><button class="x" data-x="${i}" aria-label="Delete ${esc(p.name)}">✕</button></div>`).join('');
+  openSheet(`<h3>Presets</h3>
+    <div class="plist">${list || '<div class="empty">No presets yet. Set your rounds and times, then save them here.</div>'}</div>
+    <h3>Save current setup</h3>
+    <input class="name" id="pname" maxlength="24" placeholder="e.g. Pads 1/30" autocomplete="off">
+    <div class="note">${S.rounds} rounds · ${mmss(S.round)} round · ${mmss(S.rest)} rest · ${mmss(S.prepare)} prep. Same name overwrites the old one.</div>
+    <div class="btnrow"><button class="btn" id="pclose">Close</button><button class="btn main" id="psave">Save preset</button></div>`);
+  sheet.querySelectorAll('.go').forEach(b => b.onclick = () => {
+    const p = S.presets[+b.dataset.i]; Object.assign(S, {rounds: p.rounds, prepare: p.prepare, round: p.round, rest: p.rest, current: p.name}); closeSheet(); changed();
+  });
+  sheet.querySelectorAll('.x').forEach(b => b.onclick = () => {
+    const p = S.presets[+b.dataset.x];
+    if (b.dataset.sure) { S.presets.splice(+b.dataset.x, 1); if (S.current === p.name) S.current = ''; save(); render(); openPresets(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Delete?'; b.style.width = 'auto'; b.style.color = 'var(--accent)'; b.style.fontSize = '.85rem'; b.style.fontWeight = '700'; }
+  });
+  $('pclose').onclick = closeSheet;
+  $('psave').onclick = () => {
+    const name = $('pname').value.trim(); if (!name) { $('pname').focus(); return; }
+    const p = {name, rounds: S.rounds, prepare: S.prepare, round: S.round, rest: S.rest};
+    const i = S.presets.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+    if (i >= 0) S.presets[i] = p; else S.presets.push(p);
+    S.current = name; closeSheet(); changed();
+  };
+}
+$('preset').onclick = openPresets;
+
+const SOUNDS = {bell: 'Boxing bell', gong: 'Gong', beep: 'Beep', buzzer: 'Buzzer'};
+function openSettings(){
+  const sw = (id, on) => `<button class="sw" id="${id}" role="switch" aria-checked="${on}"></button>`;
+  openSheet(`<h3>Settings</h3>
+    <div class="opt"><span>Sound</span><span style="display:flex;gap:8px"><select id="ssound">${Object.entries(SOUNDS).map(([k, v]) => `<option value="${k}"${k === S.sound ? ' selected' : ''}>${v}</option>`).join('')}</select><button class="btn" id="stest" style="min-height:38px;padding:6px 14px">Test</button></span></div>
+    <div class="opt"><span>Countdown beeps (last 3 sec of prepare and rest)</span>${sw('sbeeps', S.beeps)}</div>
+    <div class="opt"><span>Skip final rest</span>${sw('sskip', S.skipLastRest)}</div>
+    <div class="note">Sound plays through the phone speaker. On iPhone, turn the silent switch off and keep the timer open on screen. The screen stays on while the timer runs.</div>
+    <button class="btn main" id="sdone">Done</button>`);
+  $('ssound').onchange = e => { S.sound = e.target.value; save(); unlock(); ring(1); };
+  $('stest').onclick = () => { unlock(); ring(1); };
+  const tog = (id, k) => $(id).onclick = e => { S[k] = !S[k]; e.currentTarget.setAttribute('aria-checked', S[k]); changed(); };
+  tog('sbeeps', 'beeps'); tog('sskip', 'skipLastRest');
+  $('sdone').onclick = closeSheet;
+}
+$('more').onclick = openSettings;
+
+/* ---------- sound (made in the browser, no audio files) ---------- */
+let ac = null;
+function unlock(){
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    // a silent blip so iOS lets later sounds play without a tap
+    const o = ac.createOscillator(), g = ac.createGain(); g.gain.value = 0; o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.02);
+  } catch (e) {}
+}
+function tone(t, freq, dur, vol, type, partials){
+  (partials || [[1, 1]]).forEach(([ratio, amp]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq * ratio;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * amp, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+const BELL = [[1, 1], [2.76, .5], [5.4, .3], [8.93, .15]];
+function hit(t){
+  switch (S.sound) {
+    case 'gong': tone(t, 160, 3.2, .7, 'sine', [[1, 1], [1.48, .6], [2.2, .4], [3.1, .2]]); break;
+    case 'beep': tone(t, 1000, .35, .5, 'square'); break;
+    case 'buzzer': tone(t, 140, .7, .35, 'sawtooth', [[1, 1], [1.5, .5]]); break;
+    default: tone(t, 620, 2.2, .8, 'sine', BELL);
+  }
+}
+function ring(n){
+  if (!ac) return; if (ac.state === 'suspended') ac.resume();
+  const gap = S.sound === 'gong' ? .7 : S.sound === 'buzzer' ? .85 : .32;
+  for (let i = 0; i < n; i++) hit(ac.currentTime + 0.02 + i * gap);
+}
+function tick(final){ if (ac && S.beeps) tone(ac.currentTime + 0.01, final ? 1320 : 880, final ? .3 : .12, .45, 'sine'); }
+
+/* ---------- running ---------- */
+let segs = [], startAt = 0, pausedAt = 0, pausedFor = 0, running = false, cur = -1, lastSec = null, loop = null, wake = null, cfg = null;
+const now = () => performance.now();
+
+function build(c){
+  const s = [];
+  if (c.prepare > 0) s.push({type: 'prepare', dur: c.prepare});
+  for (let r = 1; r <= c.rounds; r++) {
+    s.push({type: 'round', n: r, dur: c.round});
+    if (c.rest > 0 && (r < c.rounds || !c.skipLastRest)) s.push({type: 'rest', n: r, dur: c.rest});
+  }
+  let acc = 0; s.forEach(x => { x.from = acc; acc += x.dur; x.to = acc; });
+  return s;
+}
+const elapsed = () => ((pausedAt || now()) - startAt - pausedFor) / 1000;
+
+async function keepAwake(){
+  try { if ('wakeLock' in navigator && !wake && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {}
+}
+function letSleep(){ try { if (wake) wake.release(); } catch (e) {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (running && !pausedAt) { keepAwake(); step(); } });
+
+function start(){
+  unlock();
+  cfg = {rounds: S.rounds, prepare: S.prepare, round: S.round, rest: S.rest, skipLastRest: S.skipLastRest};
+  segs = build(cfg); startAt = now(); pausedAt = 0; pausedFor = 0; cur = -1; lastSec = null; running = true;
+  $('run').hidden = false; $('rpause').textContent = 'Pause'; $('rstop').textContent = 'Reset';
+  keepAwake(); step();
+  clearInterval(loop); loop = setInterval(step, 100);
+}
+function enter(i){
+  const prev = segs[cur], s = segs[i];
+  if (prev && prev.type === 'round' && s) ring(3);            // round over
+  if (s && s.type === 'round') ring(prev && prev.type === 'round' ? 0 : 1); // round starts
+  cur = i; lastSec = null;
+}
+function step(){
+  if (!running) return;
+  const e = elapsed(), total = segs.length ? segs[segs.length - 1].to : 0;
+  if (e >= total) { finish(); return; }
+  let i = segs.findIndex(s => e < s.to);
+  if (i !== cur) {
+    // if the phone skipped ahead (screen was off), only sound the latest change
+    if (i > cur + 1) cur = i - 1;
+    enter(i);
+  }
+  const s = segs[i], left = s.to - e, sec = Math.ceil(left);
+  if (s.type !== 'round' && sec !== lastSec && sec <= 3 && sec >= 1 && lastSec !== null) tick(false);
+  lastSec = sec;
+  draw(s, left, total - e);
+}
+function draw(s, left, totalLeft){
+  const run = $('run');
+  run.className = 'run ' + s.type + (pausedAt ? ' paused' : '');
+  $('rphase').textContent = s.type === 'prepare' ? 'Get ready' : s.type === 'round' ? 'Round' : 'Rest';
+  $('rcount').textContent = s.type === 'prepare' ? cfg.rounds + ' rounds' : s.type === 'round' ? s.n + ' of ' + cfg.rounds : s.n < cfg.rounds ? 'Next: round ' + (s.n + 1) + ' of ' + cfg.rounds : 'Last rest';
+  $('rclock').textContent = mmss(Math.ceil(left - 1e-6));
+  $('rleft').textContent = mmss(Math.ceil(totalLeft - 1e-6)) + ' left';
+}
+function finish(){
+  if (segs[cur] && segs[cur].type === 'round') ring(3);
+  running = false; clearInterval(loop); letSleep();
+  const run = $('run'); run.className = 'run done';
+  $('rphase').textContent = 'Done'; $('rcount').textContent = cfg.rounds + ' rounds finished';
+  $('rclock').textContent = '00:00'; $('rleft').textContent = '';
+  $('rpause').textContent = 'Again'; $('rstop').textContent = 'Close';
+}
+function stop(){ running = false; clearInterval(loop); letSleep(); $('run').hidden = true; render(); }
+
+$('start').onclick = start;
+$('rpause').onclick = () => {
+  if (!running) { start(); return; }       // "Again" on the done screen
+  unlock();
+  if (pausedAt) { pausedFor += now() - pausedAt; pausedAt = 0; $('rpause').textContent = 'Pause'; keepAwake(); }
+  else { pausedAt = now(); $('rpause').textContent = 'Resume'; }
+  step();
+};
+$('rstop').onclick = () => {
+  const b = $('rstop');
+  if (!running) { stop(); return; }
+  if (b.dataset.sure) { delete b.dataset.sure; stop(); return; }
+  b.dataset.sure = '1'; b.textContent = 'Sure?';
+  setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = running ? 'Reset' : 'Close'; } }, 2500);
+};
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
