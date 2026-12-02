@@ -394,7 +394,7 @@ function normDays(src){
             cardioCustom: !!s.cardioCustom || cardio.some(r => !sameRow(r, cardio[0]))};
   });
 }
-const normProgram = p => ({id: String((p && p.id) || 'p' + uid()), name: String((p && p.name) || 'Program'), len: lenOf(p), days: normDays(p && p.days)});
+const normProgram = p => ({id: String((p && p.id) || 'p' + uid()), name: String((p && p.name) || 'Program'), len: lenOf(p), days: normDays(p && p.days), blockStart: Number(p && p.blockStart) || 0});
 const normTrain = t => (t && typeof t === 'object') ? {day: t.day === '' || t.day == null || isNaN(+t.day) ? '' : +t.day, time: String(t.time || '')} : {day: '', time: ''};
 const hasTrain = c => !!(c && c.train && c.train.day !== '' && c.train.time);
 const DN = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -425,10 +425,12 @@ const clientColor = id => { const i = data ? data.clients.findIndex(c => c.id ==
 const linkFor = c => BASE + '?p=' + encodeURIComponent(c.code);
 
 const logId = (person, week, day) => `${person}-w${week}-d${day}`;
-const getLog = (person, week, day) => logs[logId(person, week, day)];
+/* Sessions logged before the program's current block started belong to the old block: kept, but not shown as this block's weeks. */
+const isOldBlock = (person, l) => { const p = programOf(person); return !!(p && p.blockStart && l && (l.updatedAt || 0) < p.blockStart); };
+const getLog = (person, week, day) => { const l = logs[logId(person, week, day)]; return isOldBlock(person, l) ? undefined : l; };
 function ensureLog(person, week, day){
   const id = logId(person, week, day);
-  if (!logs[id]) logs[id] = {person, week, day, sets:{}, cardio:{}, done:false, updatedAt:0};
+  if (!logs[id] || isOldBlock(person, logs[id])) logs[id] = {person, week, day, sets:{}, cardio:{}, done:false, updatedAt:0};
   return logs[id];
 }
 const idx2pos = (i, n = DAYS) => ({week: Math.floor(i / n) + 1, day: i % n});
@@ -609,9 +611,13 @@ function renderClients(){
         ${legacy ? `<span class="note">This link uses their name, so it could be guessed. Tap "New private link" and send them the new one.</span>` : ''}</div>
       <div class="row">
         <a class="btn" href="${esc(linkFor(c))}" target="_blank" rel="noopener" style="text-decoration:none">Open page</a>
+        ${(() => { const pg = progById(c.programId); if (!pg) return ''; const others = data.clients.filter(x => x.programId === pg.id && x.id !== c.id && !x.self).map(x => x.name);
+          const arm = ui.armed === 'nb:' + c.id;
+          return `<button type="button" class="btn ${arm ? 'armed' : ''}" data-act="newblock" data-c="${esc(c.id)}">${arm ? 'Tap to confirm · back to Week 1' + (others.length ? ' for ' + esc([c.name].concat(others).join(' & ')) : '') : 'Start new block'}</button>`; })()}
         <button type="button" class="btn ${armedLink ? 'armed' : ''}" data-act="newlink" data-c="${esc(c.id)}">${armedLink ? 'Tap to confirm · old link stops working' : 'New private link'}</button>
         <button type="button" class="btn danger ${armed ? 'armed' : ''}" data-act="rmclient" data-c="${esc(c.id)}">${armed ? 'Tap to confirm' : 'Remove'}</button>
       </div>
+      ${ui.nbDone === c.id ? `<span class="note">New block started. ${esc(c.name)} is on Week 1 and all old sessions are saved.</span>` : ''}
     </section>`;
   });
   h += `<section class="card"><h3>Add a client</h3>
@@ -1061,7 +1067,7 @@ app.addEventListener('click', e => {
   const prog = isCoach() ? progById(ui.pid) : null, day = prog ? prog.days[ui.bDay] : null;
   const ex = b.dataset.ex && day ? day.exercises.find(x => x.id === b.dataset.ex) : null;
   const cl = b.dataset.c ? clientById(b.dataset.c) : null;
-  if (!['rm','rmclient','newlink','rmprog','ndays','copyprev'].includes(act)) ui.armed = null;
+  if (!['rm','rmclient','newlink','rmprog','ndays','copyprev','newblock'].includes(act)) ui.armed = null;
   switch (act){
     case 'prev': move(-1); break;
     case 'next': move(1); break;
@@ -1082,6 +1088,13 @@ app.addEventListener('click', e => {
     case 'bweek': if (prog){ if (!ui.bWeek) ui.bWeek = {}; ui.bWeek[prog.id] = +v; } break;
     case 'bwmove': if (prog){ if (!ui.bWeek) ui.bWeek = {}; ui.bWeek[prog.id] = Math.min(lenOf(prog), Math.max(1, bwIdx(prog) + 1 + (+v))); ui.armed = null; } break;
     case 'exopen': ui.exOpen = ui.exOpen === v ? null : v; break;
+    case 'newblock': {
+      if (!cl) return; const pg = progById(cl.programId); if (!pg) return;
+      if (ui.armed !== 'nb:' + cl.id){ armFor('nb:' + cl.id); break; }
+      pg.blockStart = Date.now(); ui.armed = null; ui.nbDone = cl.id;
+      data.clients.filter(x => x.programId === pg.id).forEach(x => { delete ui.pos[x.id]; });
+      if (ui.bWeek) delete ui.bWeek[pg.id];
+      scheduleDataSave(); break; }
     case 'fillblock': {
       if (!prog || !day || lenOf(prog) !== 12) return;
       const wi = bwIdx(prog), bw = wi + 1, tg = fillTargets(prog, day, bw);
