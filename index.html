@@ -75,6 +75,10 @@ main .wrap{display:flex;flex-direction:column;gap:16px;padding-block:8px 40px}
 .arrow:disabled{opacity:.3;cursor:default}
 .drift{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#3a2a00;color:#ffd27a;border-radius:14px;padding:10px 12px;font-size:.88rem}
 .drift .btn{flex:none;min-height:36px;padding:6px 12px}
+.card.flag{background:#3a2a00;color:#ffd27a;border-color:#6b4d00}
+.card.flag h3{color:#ffd27a;margin:0 0 6px}
+.card.flag p{margin:4px 0;font-size:.9rem}
+input:disabled{opacity:.45}
 .coachback{margin-left:auto;align-self:center;color:var(--accent);font-weight:700;font-size:.85rem;text-decoration:none;white-space:nowrap}
 .pbhero{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
 .pbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -455,6 +459,37 @@ function getPos(person){
   return ui.pos[person] = idx2pos(expectedIdx(person), n);
 }
 function setPos(person, p){ ui.pos[person] = p; ls.set('sb.pos.' + person, p); }
+/* Clients can log up to one week past their latest finished session, so an accidental tap on the arrows can't move them a week ahead. The coach can log anywhere. */
+function maxLogWeek(person){
+  const n = nDays(person), W = nWeeks(person); let last = 0;
+  for (let w = 1; w <= W; w++) for (let d = 0; d < n; d++){ const l = getLog(person, w, d); if (l && l.done) last = w; }
+  return Math.min(W, last + 1);
+}
+const lockedFor = (person, week) => !isCoach() && week > maxLogWeek(person);
+/* The week of someone's most recently logged session (0 if none). */
+function lastLoggedWeek(person){
+  let at = -1, wk = 0;
+  Object.values(logs).forEach(l => { if (l && l.person === person && !isOldBlock(person, l) && hasData(l) && (l.updatedAt || 0) > at){ at = l.updatedAt || 0; wk = l.week; } });
+  return wk;
+}
+/* Things the coach should check: clients on a shared program logging in different weeks, or a week skipped. */
+function driftIssues(){
+  const out = [], list = clientsList();
+  data.programs.forEach(pg => {
+    const on = list.filter(c => c.programId === pg.id).map(c => ({c, wk: lastLoggedWeek(c.id)})).filter(x => x.wk);
+    if (on.length > 1 && new Set(on.map(x => x.wk)).size > 1)
+      out.push(`${on.map(x => `<b>${esc(x.c.name)}</b> is on Week ${x.wk}`).join(', ')}. They share a program, so check they're logging in the same week.`);
+  });
+  list.forEach(c => {
+    const n = nDays(c.id), W = nWeeks(c.id), has = w => { for (let d = 0; d < n; d++) if (hasData(getLog(c.id, w, d))) return true; return false; };
+    let seen = false;
+    for (let w = 1; w <= W; w++){
+      if (has(w)){ seen = true; continue; }
+      if (seen && Array.from({length: W - w}, (_, i) => w + 1 + i).some(has)){ out.push(`<b>${esc(c.name)}</b> has nothing logged in Week ${w} but has sessions after it.`); break; }
+    }
+  });
+  return out;
+}
 function hasData(l){
   if (!l) return false;
   if (l.done) return true;
@@ -590,7 +625,8 @@ function programSelect(id, attrs, selected){
 function renderClients(){
   const list = clientsList();
   const week = list.filter(c => { const st = clientStats(c.id); return st.last && (Date.now() - st.last) < 7 * 864e5; }).length;
-  let h = pushCard() + msgsCard() + `<div class="summary"><b>${list.length}</b><span>${list.length === 1 ? 'client' : 'clients'} · ${week} trained this week</span></div>`;
+  const issues = logsLoaded ? driftIssues() : [];
+  let h = pushCard() + msgsCard() + (issues.length ? `<section class="card flag"><h3>Check these</h3>${issues.map(t => `<p>${t}</p>`).join('')}</section>` : '') + `<div class="summary"><b>${list.length}</b><span>${list.length === 1 ? 'client' : 'clients'} · ${week} trained this week</span></div>`;
   if (!list.length) h += `<div class="card empty"><h2>No clients yet</h2><p>Add your first client below.</p></div>`;
   list.forEach(c => {
     const st = clientStats(c.id), legacy = !/^[a-z0-9]{10}$/.test(c.code) || c.code === slug(c.name);
@@ -645,7 +681,7 @@ function renderLog(forced){
   if (!prog) return h + `<div class="card empty"><h2>No program</h2><p>Choose a program for this client in the Clients tab.</p></div>`;
   const nd = prog.days.length, pos = getPos(person), w = pos.week, wi = w - 1, di = pos.day, idx = pos2idx(pos, nd), LW = lenOf(prog), TOT = LW * nd, ph = phaseOf(prog, w);
   const day = prog.days[di];
-  const log = getLog(person, w, di) || {sets:{}, cardio:{}, done:false};
+  const log = getLog(person, w, di) || {sets:{}, cardio:{}, done:false}, locked = lockedFor(person, w);
   const prev = w > 1 ? getLog(person, w - 1, di) : null;
   const bar = Array.from({length: nd}, (_, d) => { const l = getLog(person, w, d); return `<span class="${(l && l.done) ? 'on' : ''} ${d === di ? 'cur' : ''}"></span>`; }).join('');
   h += `<div class="sess">
@@ -657,10 +693,12 @@ function renderLog(forced){
       </div>
     </div>
     <div class="daybar" aria-label="Sessions finished this week">${bar}</div>
-    ${(() => { const ex = expectedIdx(person); if (idx <= ex + 2) return ''; const up = idx2pos(ex, nd);
+    ${locked ? `<div class="drift"><span>Week ${w} opens once you finish a session in Week ${maxLogWeek(person)}.</span><button type="button" class="btn" data-act="gonext">Back to Week ${idx2pos(expectedIdx(person), nd).week}</button></div>` : ''}
+    ${(() => { const ex = expectedIdx(person); if (locked || idx <= ex + 2) return ''; const up = idx2pos(ex, nd);
       return `<div class="drift"><span>${isCoach() ? esc((clientById(person) || {}).name || 'They') + ' is' : "You're"} up to <b>Week ${up.week} · Day ${up.day + 1}</b>. This session is ahead.</span><button type="button" class="btn" data-act="gonext">Go back</button></div>`; })()}
     ${(log.done || ph === 'Deload' || ph === 'Testing') ? `<div class="badges">${ph === 'Deload' ? '<span class="badge alt">Deload week · go lighter, about 60–70% of last time</span>' : ph === 'Testing' ? '<span class="badge alt">Testing week</span>' : ''}${log.done ? '<span class="badge">✓ Finished</span>' : ''}</div>` : ''}
   </div>`;
+  const lockMark = h.length;
   if (day.notes[wi]) h += `<div class="daynote">${esc(day.notes[wi])}</div>`;
 
   if (day.type === 'cardio'){
@@ -722,6 +760,8 @@ function renderLog(forced){
     if (!ordered.length) h += `<div class="card empty"><h2>Not set yet</h2><p>${isCoach() ? `Plan week ${w} in the Programs tab.` : "Your coach hasn't set this session yet."}</p></div>`;
   }
   const last = idx === TOT - 1;
+  if (locked) return h.slice(0, lockMark) + h.slice(lockMark).replace(/<input /g, '<input disabled ').replace(/data-act="warm"/g, 'disabled data-act="warm"').replace(/data-act="pb[a-z]*"/g, m => 'disabled ' + m)
+    + `<div class="finishbar"><button type="button" class="btn big" data-act="gonext">Back to Week ${idx2pos(expectedIdx(person), nd).week}</button></div>`;
   h += log.done
     ? `<div class="finishbar"><button type="button" class="btn big done" data-act="next" ${last ? 'disabled' : ''}>${last ? '✓ Program complete' : 'Next session ›'}</button></div>`
     : `<div class="finishbar"><button type="button" class="btn big finish" data-act="finish">Finish session</button></div>`;
@@ -1079,6 +1119,7 @@ app.addEventListener('click', e => {
       OS.Notifications.requestPermission().then(() => OS.User.PushSubscription.optIn()).catch(() => {}).finally(() => { push.asking = false; push.on = !!(OS.Notifications.permission && OS.User.PushSubscription.optedIn); render(); });
       break; }
     case 'warm': {
+      if (lockedFor(curPerson(), getPos(curPerson()).week)) return;
       const person = curPerson(), p = getPos(person), l = ensureLog(person, p.week, p.day), i = +b.dataset.i;
       l.warm = Object.assign({}, l.warm); const a = (l.warm[b.dataset.ex] || []).slice();
       while (a.length <= i) a.push(false);
@@ -1138,6 +1179,7 @@ app.addEventListener('click', e => {
       day.cardio[wi] = clone(day.cardio[wi - 1]); day.cardioCustom = day.cardio.some(r => !sameRow(r, day.cardio[0]));
       ui.armed = null; scheduleDataSave(); break; }
     case 'finish': {
+      if (lockedFor(curPerson(), getPos(curPerson()).week)) return;
       const person = curPerson(), p = getPos(person), l = ensureLog(person, p.week, p.day);
       l.done = true; scheduleLogSave(logId(person, p.week, p.day), true); move(1); break; }
     /* clients */
@@ -1263,6 +1305,7 @@ app.addEventListener('input', e => {
   }
   if (t.dataset.log === 'set' && t.dataset.k === 'kg'){ const tile = t.closest('.tile'); if (tile) tile.classList.toggle('on', t.value.trim() !== ''); }
   if (t.dataset.log){
+    if (lockedFor(curPerson(), getPos(curPerson()).week)) return;
     const person = curPerson(), p = getPos(person), l = ensureLog(person, p.week, p.day);
     if (t.dataset.log === 'cardio'){ l.cardio = Object.assign({}, l.cardio, {[t.dataset.k]: t.value}); }
     else {
