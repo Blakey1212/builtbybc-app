@@ -256,6 +256,7 @@ svg.chart .grid{stroke:var(--line);stroke-width:1}
 .linkrow{display:flex;gap:8px;align-items:center}
 .linkrow input{flex:1 1 auto;font-size:.8rem;min-height:40px;color:#bdbdbd}
 .dot{display:none}
+.offtoggle{width:100%;margin:2px 0 10px;color:var(--muted)}
 .testintro{border:1px solid var(--accent);background:linear-gradient(160deg,rgba(255,90,40,.22),rgba(255,90,40,0) 65%);gap:6px}
 .testintro h2{margin:2px 0 4px;font-size:1.55rem;font-stretch:125%;font-weight:800;line-height:1.1}
 .testintro p{margin:0;color:var(--muted);line-height:1.45}
@@ -1051,7 +1052,9 @@ function renderBuilder(){
     return h;
   }
   /* Exercises: one line each; tap one to edit it. */
-  day.exercises.forEach((ex, ei) => {
+  /* This week's exercises show first; the rest of the program's exercises sit behind one tap so the week stays tidy. */
+  const rowsOn = [], rowsOff = [];
+  day.exercises.forEach((ex, ei) => { let h = '';
     const r = ex.weeks[wi], off = !setCount(r.sets), open = ui.exOpen === ex.id, arm = ui.armed === ex.id;
     const f = (k, label, ph2, cls) => `<label class="${cls || ''}"><span class="label">${label}</span><input id="bw-${ex.id}-${wi}-${k}" data-prog="wk" data-ex="${ex.id}" data-w="${wi}" data-k="${k}" value="${esc(r[k])}" placeholder="${ph2}" autocomplete="off"></label>`;
     h += `<section class="card exc ${off && !open ? 'off' : ''}">
@@ -1067,7 +1070,10 @@ function renderBuilder(){
           ${off ? '' : `<button type="button" class="btn danger ${arm ? 'armed' : ''}" data-act="rm" data-ex="${ex.id}">${arm ? 'Tap to confirm' : 'Remove from week ' + bw}</button>`}</div>
       </div>` : ''}
     </section>`;
+    (off && !open ? rowsOff : rowsOn).push(h);
   });
+  h += rowsOn.join('');
+  if (rowsOff.length) h += `<button type="button" class="btn offtoggle" data-act="showoff" aria-expanded="${!!ui.showOff}">${ui.showOff ? 'Hide' : 'Show'} ${rowsOff.length} other exercise${rowsOff.length > 1 ? 's' : ''} not in week ${bw}</button>` + (ui.showOff ? rowsOff.join('') : '');
   h += `<button type="button" class="btn primary big" data-act="addex">+ Add exercise</button>`;
   return h;
 }
@@ -1129,6 +1135,7 @@ app.addEventListener('click', e => {
     case 'bweek': if (prog){ if (!ui.bWeek) ui.bWeek = {}; ui.bWeek[prog.id] = +v; } break;
     case 'bwmove': if (prog){ if (!ui.bWeek) ui.bWeek = {}; ui.bWeek[prog.id] = Math.min(lenOf(prog), Math.max(1, bwIdx(prog) + 1 + (+v))); ui.armed = null; } break;
     case 'exopen': ui.exOpen = ui.exOpen === v ? null : v; break;
+    case 'showoff': ui.showOff = !ui.showOff; break;
     case 'newblock': {
       if (!cl) return; const pg = progById(cl.programId); if (!pg) return;
       if (ui.armed !== 'nb:' + cl.id){ armFor('nb:' + cl.id); break; }
